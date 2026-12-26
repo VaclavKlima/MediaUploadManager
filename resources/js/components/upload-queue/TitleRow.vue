@@ -47,10 +47,10 @@ defineProps<{ title: TitleSummary }>();
                     :key="episode.id"
                     class="flex justify-between gap-2 py-2"
                 >
-                    <span>{{ episode.name }}</span
-                    ><span class="shrink-0 text-muted-foreground">{{
-                        formatBytes(episode.bytes)
-                    }}</span>
+                    <span>{{ episode.name }}</span><span
+                        class="shrink-0 text-muted-foreground"
+                        >{{ formatBytes(episode.bytes) }}</span
+                    >
                 </li>
             </ul>
         </details>

@@ -45,6 +45,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useTitleLookup } from '@/composables/useTitleLookup';
 import { index as scanIndex, store as startScan } from '@/routes/library_scans';
 import type {
     IdentityPreview,
@@ -122,13 +123,11 @@ const identityPreview = ref<IdentityPreview | null>(null);
 const lookupCompleted = ref(false);
 const lookupError = ref('');
 const identifyGeneration = ref(0);
-const movieTextLookup = useHttp<{ query: string }, SearchResponse>({
-    query: '',
-});
+const movieTextLookup = useTitleLookup<SearchResponse>(
+    MovieController.search.url,
+);
 const movieDetailsLookup = useHttp<Record<string, never>, DetailsResponse>({});
-const showTextLookup = useHttp<{ query: string }, SeriesLookupResponse>({
-    query: '',
-});
+const showTextLookup = useTitleLookup<SeriesLookupResponse>(searchShows.url);
 const showDetailsLookup = useHttp<Record<string, never>, ShowDetailsResponse>(
     {},
 );
@@ -447,10 +446,7 @@ async function searchIdentity(): Promise<void> {
 
                 movieResults.value = [response.data];
             } else {
-                movieTextLookup.query = query;
-                const response = await movieTextLookup.get(
-                    MovieController.search.url(),
-                );
+                const response = await movieTextLookup.search({ query });
 
                 if (generation !== identifyGeneration.value) {
                     return;
@@ -474,8 +470,7 @@ async function searchIdentity(): Promise<void> {
 
                 showResults.value = [response.data];
             } else {
-                showTextLookup.query = query;
-                const response = await showTextLookup.get(searchShows.url());
+                const response = await showTextLookup.search({ query });
 
                 if (generation !== identifyGeneration.value) {
                     return;

@@ -7,6 +7,7 @@ import MovieUploadController from '@/actions/App/Http/Controllers/MovieUploadCon
 import UploadAuthorizationController from '@/actions/App/Http/Controllers/UploadAuthorizationController';
 import UploadController from '@/actions/App/Http/Controllers/UploadController';
 import UploadPauseController from '@/actions/App/Http/Controllers/UploadPauseController';
+import { useTitleLookup } from '@/composables/useTitleLookup';
 import type { QueuedMovie } from '@/lib/uploadQueue';
 import {
     createUploadTransport,
@@ -92,11 +93,8 @@ export function useMovieUploadWizard(
     let lastProgressBytes = 0;
     let processingPollTimer: number | null = null;
 
-    const textLookup = useHttp<{ query: string; year: string }, SearchResponse>(
-        {
-            query: '',
-            year: '',
-        },
+    const textLookup = useTitleLookup<SearchResponse>(
+        MovieController.search.url,
     );
     const filenameLookup = useHttp<{ filename: string }, SearchResponse>({
         filename: '',
@@ -442,10 +440,8 @@ export function useMovieUploadWizard(
                 return;
             }
 
-            textLookup.query = query;
-            textLookup.year = '';
-            const response = await textLookup.get(
-                MovieController.search.url(),
+            const response = await textLookup.search(
+                { query, year: '' },
                 lookupExceptionOptions(requestId),
             );
 

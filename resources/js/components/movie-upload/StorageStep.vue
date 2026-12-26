@@ -72,8 +72,7 @@ function replacementMethodLabel(disk: DiskTarget): string | null {
                 Choose where to store
                 <span class="font-medium text-foreground">{{
                     movie.data.title
-                }}</span
-                >. Upload starts immediately after capacity is reserved.
+                }}</span>. Upload starts immediately after capacity is reserved.
             </p>
         </div>
 

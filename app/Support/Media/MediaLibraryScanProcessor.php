@@ -477,10 +477,6 @@ final readonly class MediaLibraryScanProcessor
 
         $details = $fromTmdb ?? $fromImdb;
 
-        if ($details === null) {
-            throw new \LogicException('An identity tag lookup completed without movie details.');
-        }
-
         return [
             'status' => 'ready',
             'source' => $fromTmdb !== null && $fromImdb !== null ? 'agreeing_tags' : ($fromTmdb !== null ? 'tmdb_tag' : 'imdb_tag'),

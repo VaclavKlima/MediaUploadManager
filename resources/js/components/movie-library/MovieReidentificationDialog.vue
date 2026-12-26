@@ -17,6 +17,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { useTitleLookup } from '@/composables/useTitleLookup';
 import type {
     MovieLibraryItem,
     MovieReidentificationPreview,
@@ -47,10 +48,7 @@ const preview = ref<MovieReidentificationPreview | null>(null);
 const lookupCompleted = ref(false);
 const lookupError = ref('');
 
-const textLookup = useHttp<{ query: string; year: string }, SearchResponse>({
-    query: '',
-    year: '',
-});
+const textLookup = useTitleLookup<SearchResponse>(MovieController.search.url);
 const detailsLookup = useHttp<Record<string, never>, DetailsResponse>({});
 const previewRequest = useHttp<{ tmdb_id: number }, PreviewResponse>({
     tmdb_id: 0,
@@ -136,10 +134,8 @@ async function search(): Promise<void> {
             );
             results.value = [response.data];
         } else {
-            textLookup.query = query;
-            textLookup.year = '';
-            const response = await textLookup.get(
-                MovieController.search.url(),
+            const response = await textLookup.search(
+                { query, year: '' },
                 {
                     onHttpException,
                 },

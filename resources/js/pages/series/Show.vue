@@ -819,8 +819,9 @@ const stateClasses = {
                     >
                         <AlertTriangle class="size-5" />
                     </div>
-                    <DialogTitle>{{ deleteTitle }}</DialogTitle
-                    ><DialogDescription
+                    <DialogTitle>{{
+                        deleteTitle
+                    }}</DialogTitle><DialogDescription
                         >Only exact claimed current video files are removed.
                         Artwork, subtitles, NFO files, and all other sidecars
                         remain untouched. This cannot be

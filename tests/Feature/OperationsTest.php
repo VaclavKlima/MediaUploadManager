@@ -83,7 +83,9 @@ it('shows only sanitized failed-job data and safely retries an allowlisted job',
     Log::spy();
     $this->actingAs($administrator);
 
-    Livewire::test(FailedJobs::class)
+    Livewire::withoutLazyLoading()->test(FailedJobs::class)
+        ->assertSee('Scan media library')
+        ->assertDontSee('abc123')
         ->call('requestRetry', $uuid)
         ->assertSet('pendingRetryUuid', $uuid)
         ->call('confirmRetry')

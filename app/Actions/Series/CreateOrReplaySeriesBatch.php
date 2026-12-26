@@ -211,7 +211,7 @@ final readonly class CreateOrReplaySeriesBatch
         $disk = $this->diskRegistry->findRoot($input['disk_id'], MediaRootKind::Series);
         $health = $disk === null ? null : $this->healthChecker->check($disk, $this->diskRegistry->requiresMountpoint());
 
-        if ($disk === null || $health === null || ! $health->healthy || ! $health->eligible || $health->usableBytes === null) {
+        if ($disk === null || ! $health->healthy || ! $health->eligible || $health->usableBytes === null) {
             throw new UploadAdmissionException('disk_unavailable', 'The selected Series root is unavailable.', 409);
         }
 

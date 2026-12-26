@@ -18,6 +18,7 @@ import {
 import UploadAuthorizationController from '@/actions/App/Http/Controllers/UploadAuthorizationController';
 import UploadController from '@/actions/App/Http/Controllers/UploadController';
 import UploadPauseController from '@/actions/App/Http/Controllers/UploadPauseController';
+import { useTitleLookup } from '@/composables/useTitleLookup';
 import {
     duplicateEpisodeHintSourceKeys,
     matchEpisodeHints,
@@ -379,10 +380,9 @@ export function useSeriesUploadWizard(
         }
     >();
 
-    const textLookup = useHttp<
-        { query: string; year: string },
-        SeriesLookupResponse
-    >({ query: '', year: '' });
+    const textLookup = useTitleLookup<SeriesLookupResponse>(
+        searchSeriesAction.url,
+    );
     const filenameLookup = useHttp<
         { source_name: string },
         SeriesLookupResponse
@@ -787,10 +787,8 @@ export function useSeriesUploadWizard(
                 return;
             }
 
-            textLookup.query = query;
-            textLookup.year = '';
-            const response = await textLookup.get(
-                searchSeriesAction.url(),
+            const response = await textLookup.search(
+                { query, year: '' },
                 lookupOptions(requestId),
             );
 

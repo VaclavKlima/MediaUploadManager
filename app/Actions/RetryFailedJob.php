@@ -51,7 +51,7 @@ final readonly class RetryFailedJob
         $summaries = [];
 
         foreach (array_slice($this->provider()->all(), 0, 25) as $failedJob) {
-            if (! is_object($failedJob) || ! is_string($failedJob->id ?? null)) {
+            if (! is_string($failedJob->id ?? null)) {
                 continue;
             }
 
