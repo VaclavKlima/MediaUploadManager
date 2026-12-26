@@ -34,6 +34,7 @@ import {
     matchSeriesRecoveryFiles,
     nextSeriesQueueIndex,
 } from '@/lib/seriesUploadQueue';
+import type { QueuedShow } from '@/lib/uploadQueue';
 import {
     createUploadTransport,
     fingerprintUploadFile,
@@ -304,7 +305,10 @@ export function analyzeSeriesSourceFiles(files: File[]): SeriesSourceAnalysis {
     return { acceptedFiles, issues };
 }
 
-export function useSeriesUploadWizard(fingerprintWindowBytes: number) {
+export function useSeriesUploadWizard(
+    fingerprintWindowBytes: number,
+    mode: 'standalone' | 'queue' = 'standalone',
+) {
     const currentStep = ref<SeriesUploadWizardStep>(1);
     const selectedFiles = ref<File[]>([]);
     const searchInput = ref('');
@@ -1340,6 +1344,7 @@ export function useSeriesUploadWizard(fingerprintWindowBytes: number) {
             storagePreview.value
         ) {
             if (
+                mode === 'standalone' &&
                 series.home_disk_id !== null &&
                 autoAdmissionAttemptedContext !== context
             ) {
@@ -1395,12 +1400,15 @@ export function useSeriesUploadWizard(fingerprintWindowBytes: number) {
             storagePreview.value = response.data;
             selectedDiskId.value = '';
             statusMessage.value = response.data.can_start_batch
-                ? series.home_disk_id === null
-                    ? 'Storage options ready. Choose a disk to prepare the batch.'
-                    : 'Assigned storage is ready. Preparing the batch automatically.'
+                ? mode === 'queue'
+                    ? 'Storage options ready. Review the batch before queuing.'
+                    : series.home_disk_id === null
+                      ? 'Storage options ready. Choose a disk to prepare the batch.'
+                      : 'Assigned storage is ready. Preparing the batch automatically.'
                 : 'The batch is blocked by its available storage.';
 
             if (
+                mode === 'standalone' &&
                 series.home_disk_id !== null &&
                 response.data.can_start_batch &&
                 autoAdmissionAttemptedContext !== context
@@ -1411,6 +1419,16 @@ export function useSeriesUploadWizard(fingerprintWindowBytes: number) {
         } catch {
             // The request callbacks retain a safe, actionable message.
         }
+    }
+
+    async function startQueuedShow(item: QueuedShow): Promise<void> {
+        selectedFiles.value = item.files;
+        confirmedSeries.value = item.series;
+        reviewedMappings.value = item.mappings;
+        storagePreview.value = item.preview;
+        storageContextKey = currentStorageContext();
+        currentStep.value = 4;
+        await prepareBatch(item.diskId);
     }
 
     async function prepareBatch(
@@ -1536,7 +1554,7 @@ export function useSeriesUploadWizard(fingerprintWindowBytes: number) {
                     : 'The batch could not be prepared safely.';
             }
 
-            if (!admittedBatch.value) {
+            if (!admittedBatch.value && mode === 'standalone') {
                 admissionStarted.value = true;
                 void requestStoragePreview(true, true);
             }
@@ -2068,7 +2086,7 @@ export function useSeriesUploadWizard(fingerprintWindowBytes: number) {
                 etaSeconds.value = 0;
                 connectionState.value = 'received';
                 statusMessage.value = `${item.batchItem.episode.identity} received. Validating on the server.`;
-                void waitForServerState(item.batchItem.upload_uuid, generation);
+                void pollProcessingStatus(uploadUuid, generation);
             },
         });
         activeTusUpload.start();
@@ -2086,6 +2104,7 @@ export function useSeriesUploadWizard(fingerprintWindowBytes: number) {
 
             if (
                 generation === queueGeneration &&
+                activeTusUpload &&
                 activeQueueItem.value?.batchItem.upload_uuid === uuid
             ) {
                 applySession(response.data, false, generation);
@@ -2131,38 +2150,6 @@ export function useSeriesUploadWizard(fingerprintWindowBytes: number) {
         }
     }
 
-    async function waitForServerState(
-        uuid: string,
-        generation = queueGeneration,
-    ): Promise<void> {
-        for (let attempt = 0; attempt < 10; attempt += 1) {
-            try {
-                const response = await statusRequest.get(
-                    UploadController.show.url(uuid),
-                );
-
-                if (
-                    generation !== queueGeneration ||
-                    activeQueueItem.value?.batchItem.upload_uuid !== uuid
-                ) {
-                    return;
-                }
-
-                applySession(response.data, true, generation);
-
-                if (response.data.status !== 'uploading') {
-                    return;
-                }
-            } catch {
-                // A later poll reconciles the server-owned state.
-            }
-
-            await new Promise((resolve) => window.setTimeout(resolve, 500));
-        }
-
-        scheduleProcessingPoll(uuid, 1000, generation);
-    }
-
     function applySession(
         session: SeriesUploadSession,
         advanceTerminal = true,
@@ -2192,7 +2179,8 @@ export function useSeriesUploadWizard(fingerprintWindowBytes: number) {
 
         if (
             session.status === 'processing' ||
-            (session.status === 'uploading' && advanceTerminal)
+            (advanceTerminal &&
+                ['pending', 'uploading'].includes(session.status))
         ) {
             connectionState.value = 'received';
             statusMessage.value = `${item.batchItem.episode.identity} is being validated.`;
@@ -2304,7 +2292,10 @@ export function useSeriesUploadWizard(fingerprintWindowBytes: number) {
             const response = await statusRequest.get(
                 UploadController.show.url(uuid),
             );
-            applySession(response.data, true, generation);
+
+            if (activeQueueItem.value?.batchItem.upload_uuid === uuid) {
+                applySession(response.data, true, generation);
+            }
         } catch {
             if (
                 generation === queueGeneration &&
@@ -2655,11 +2646,15 @@ export function useSeriesUploadWizard(fingerprintWindowBytes: number) {
     onMounted(() => {
         window.addEventListener('offline', handleOffline);
         window.addEventListener('online', handleOnline);
-        window.addEventListener('beforeunload', interruptActiveTransfer);
-        void loadResumableBatches();
+
+        if (mode === 'standalone') {
+            window.addEventListener('beforeunload', interruptActiveTransfer);
+            void loadResumableBatches();
+        }
     });
 
     onBeforeUnmount(() => {
+        queueGeneration += 1;
         interruptActiveTransfer();
         activeTusUpload = null;
         cancelLookups();
@@ -2755,6 +2750,7 @@ export function useSeriesUploadWizard(fingerprintWindowBytes: number) {
         returnToReview,
         requestStoragePreview,
         retryStorage,
+        startQueuedShow,
         prepareBatch,
         recoverBatch,
         pauseUpload,

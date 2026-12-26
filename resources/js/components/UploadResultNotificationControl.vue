@@ -8,7 +8,7 @@ import type { UploadResultNotificationState } from '@/composables/useUploadResul
 const props = defineProps<{
     state: UploadResultNotificationState;
     errorMessage: string;
-    subject?: 'Movie' | 'Show';
+    subject?: 'Movie' | 'Show' | 'Queue';
 }>();
 
 defineEmits<{
@@ -48,7 +48,10 @@ const stateLabel = computed(() => {
                         id="upload-result-notifications-heading"
                         class="text-sm font-semibold"
                     >
-                        <template v-if="subject">
+                        <template v-if="subject === 'Queue'"
+                            >Upload queue notifications</template
+                        >
+                        <template v-else-if="subject">
                             {{ subject }} upload notifications
                         </template>
                         <template v-else>Upload result notifications</template>
@@ -79,7 +82,11 @@ const stateLabel = computed(() => {
                         display them.
                     </template>
                     <template v-else>
-                        <template v-if="subject === 'Show'">
+                        <template v-if="subject === 'Queue'">
+                            Get a desktop alert when the queue finishes or a
+                            Show needs attention.
+                        </template>
+                        <template v-else-if="subject === 'Show'">
                             Enable once for this browser to get desktop alerts
                             when Show uploads finish or need attention.
                         </template>

@@ -9,6 +9,7 @@ import type { ParsedSeriesSource, SeriesSearchResult } from '@/types/series';
 const searchInput = defineModel<string>('searchInput', { required: true });
 
 defineProps<{
+    inQueue?: boolean;
     sourceName: string;
     results: SeriesSearchResult[];
     selectedSeries: SeriesSearchResult | null;
@@ -45,7 +46,9 @@ function overview(value: string | null): string {
 <template>
     <section class="flex min-h-full flex-col gap-5">
         <div class="flex flex-col gap-1.5">
-            <p class="text-xs font-medium text-primary">Step 2 of 6</p>
+            <p class="text-xs font-medium text-primary">
+                Step 2 of {{ inQueue ? 4 : 6 }}
+            </p>
             <h2
                 id="wizard-step-2"
                 tabindex="-1"

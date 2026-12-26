@@ -21,6 +21,7 @@ import type { SequentialAssignmentPlan } from '@/lib/seriesEpisodeMatcher';
 import type { ConfirmedSeries, ConfirmedSeriesEpisode } from '@/types/series';
 
 const props = defineProps<{
+    inQueue?: boolean;
     series: ConfirmedSeries;
     groups: EpisodeReviewGroup[];
     counts: { mapped: number; attention: number; replacements: number };
@@ -272,7 +273,9 @@ function formatBytes(bytes: number): string {
 <template>
     <section class="mx-auto flex w-full max-w-6xl flex-col gap-5">
         <div class="flex flex-col gap-2">
-            <p class="text-xs font-medium text-primary">Step 3 of 6</p>
+            <p class="text-xs font-medium text-primary">
+                Step 3 of {{ inQueue ? 4 : 6 }}
+            </p>
             <h2
                 id="wizard-step-3"
                 tabindex="-1"

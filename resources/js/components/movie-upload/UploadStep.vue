@@ -13,6 +13,12 @@ import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import UploadResultNotificationControl from '@/components/UploadResultNotificationControl.vue';
 import type { UploadResultNotificationState } from '@/composables/useUploadResultNotifications';
+import {
+    connectionLabels,
+    formatBytes,
+    formatEta,
+    formatSpeed,
+} from '@/lib/uploadPresentation';
 import type {
     UploadConnectionState,
     UploadSession,
@@ -44,56 +50,11 @@ const percentage = computed(() =>
         : 0,
 );
 
-const byteFormatter = new Intl.NumberFormat(undefined, {
-    style: 'unit',
-    unit: 'byte',
-    notation: 'compact',
-    maximumFractionDigits: 1,
-});
-
-function formatBytes(bytes: number): string {
-    return byteFormatter.format(bytes);
-}
-
-function formatSpeed(bytesPerSecond: number): string {
-    return bytesPerSecond > 0
-        ? `${formatBytes(bytesPerSecond)}/s`
-        : 'Calculating…';
-}
-
-function formatEta(seconds: number | null): string {
-    if (seconds === null || !Number.isFinite(seconds)) {
-        return 'Calculating…';
-    }
-
-    if (seconds < 60) {
-        return `${Math.max(1, Math.ceil(seconds))} sec`;
-    }
-
-    const minutes = Math.ceil(seconds / 60);
-
-    return minutes < 60
-        ? `${minutes} min`
-        : `${Math.floor(minutes / 60)} hr ${minutes % 60} min`;
-}
-
-const stateLabel = computed(() => {
-    const labels: Record<UploadConnectionState, string> = {
-        ready: 'Ready to resume',
-        authorizing: 'Authorizing',
-        uploading: 'Uploading',
-        retrying: 'Retrying',
-        offline: 'Waiting for connection',
-        paused: 'Paused',
-        error: 'Needs attention',
-        received: 'Validating',
-        cancelled: 'Cancelled',
-    };
-
-    return props.session.status === 'processing'
+const stateLabel = computed(() =>
+    props.session.status === 'processing'
         ? 'Validating'
-        : labels[props.connectionState];
-});
+        : connectionLabels[props.connectionState],
+);
 </script>
 
 <template>

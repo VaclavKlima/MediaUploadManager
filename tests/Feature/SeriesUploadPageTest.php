@@ -50,6 +50,7 @@ it('exposes the ordered six-step roadmap with unfinished steps locked', function
 
 it('uses the responsive full-height wizard shell with identification and review steps', function () {
     $page = file_get_contents(resource_path('js/pages/series/Upload.vue'));
+    $steps = file_get_contents(resource_path('js/components/series-upload/PreparationSteps.vue'));
 
     expect($page)
         ->toContain("contentClass: 'h-[100svh] overflow-hidden md:h-[calc(100svh-1rem)]'")
@@ -59,9 +60,7 @@ it('uses the responsive full-height wizard shell with identification and review 
         ->toContain('Step {{ wizard.currentStep.value }} of 6')
         ->toContain('aria-live="polite"')
         ->toContain('?.focus({ preventScroll: true })')
-        ->toContain('<IdentifyShowStep')
-        ->toContain('<ReviewEpisodesStep')
-        ->toContain('<StorageStep')
+        ->toContain('<PreparationSteps')
         ->toContain('<UploadStep')
         ->toContain('<CompletionStep')
         ->toContain(':has-confirmed-show=')
@@ -70,7 +69,11 @@ it('uses the responsive full-height wizard shell with identification and review 
         ->toContain('@click="wizard.goToSource"')
         ->toContain('Keep current videos')
         ->toContain('Change show')
-        ->toContain('tmdb-logo.svg');
+        ->toContain('tmdb-logo.svg')
+        ->and($steps)
+        ->toContain('<IdentifyShowStep')
+        ->toContain('<ReviewEpisodesStep')
+        ->toContain('<StorageStep');
 });
 
 it('provides accessible folder and multi-file source choosers for supported videos', function () {
@@ -241,6 +244,7 @@ it('provides the complete accessible episode mapping editor contract', function 
 it('retains exact reviewed mappings and opens live storage planning', function () {
     $wizard = file_get_contents(resource_path('js/composables/useSeriesUploadWizard.ts'));
     $page = file_get_contents(resource_path('js/pages/series/Upload.vue'));
+    $steps = file_get_contents(resource_path('js/components/series-upload/PreparationSteps.vue'));
     $storage = file_get_contents(resource_path('js/components/series-upload/StorageStep.vue'));
 
     expect($wizard)
@@ -252,9 +256,10 @@ it('retains exact reviewed mappings and opens live storage planning', function (
         ->toContain('requestStoragePreview()')
         ->toContain('function returnToReview(): void')
         ->toContain('currentStep.value = 3')
-        ->and($page)
+        ->and($steps)
         ->toContain('wizard.reviewConfirmed.value')
         ->toContain('@continue="wizard.confirmEpisodeReview"')
+        ->and($page)
         ->toContain('@click="wizard.returnToReview"')
         ->toContain('@choose="wizard.prepareBatch"')
         ->toContain('@retry="wizard.retryStorage"')

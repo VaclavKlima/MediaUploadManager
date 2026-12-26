@@ -7,6 +7,7 @@ import MovieUploadController from '@/actions/App/Http/Controllers/MovieUploadCon
 import UploadAuthorizationController from '@/actions/App/Http/Controllers/UploadAuthorizationController';
 import UploadController from '@/actions/App/Http/Controllers/UploadController';
 import UploadPauseController from '@/actions/App/Http/Controllers/UploadPauseController';
+import type { QueuedMovie } from '@/lib/uploadQueue';
 import {
     createUploadTransport,
     fingerprintUploadFile,
@@ -47,7 +48,9 @@ interface ReservationPayload {
 
 type FingerprintPayload = UploadFingerprint;
 
-export function useMovieUploadWizard() {
+export function useMovieUploadWizard(
+    mode: 'standalone' | 'queue' = 'standalone',
+) {
     const currentStep = ref<UploadWizardStep>(1);
     const sourceFile = ref<File | null>(null);
     const searchInput = ref('');
@@ -59,8 +62,9 @@ export function useMovieUploadWizard() {
     const selectedDiskId = ref('');
     const replacementConfirmed = ref(false);
     const reservation = ref<UploadReservation | null>(null);
-    const idempotencyKey = ref(crypto.randomUUID());
+    const idempotencyKey = ref<string>(crypto.randomUUID());
     const lookupError = ref('');
+    const lookupRetryAfter = ref(0);
     const previewError = ref('');
     const reservationError = ref('');
     const recoveryError = ref('');
@@ -299,9 +303,9 @@ export function useMovieUploadWizard() {
         idempotencyKey.value = crypto.randomUUID();
     }
 
-    async function selectSource(file: File): Promise<void> {
+    function setSource(file: File): boolean {
         if (reservation.value || isAdmissionBusy.value) {
-            return;
+            return false;
         }
 
         cancelLookups();
@@ -315,14 +319,34 @@ export function useMovieUploadWizard() {
         selectedMovie.value = null;
         confirmedMovie.value = null;
         currentStep.value = 2;
+
+        return true;
+    }
+
+    async function selectSource(file: File): Promise<void> {
+        if (!setSource(file)) {
+            return;
+        }
+
         statusMessage.value =
             'Source selected. Looking for matches from the filename.';
         await loadFilenameSuggestions(file);
     }
 
+    async function confirmMatch(
+        file: File,
+        match: MovieSummary,
+    ): Promise<void> {
+        if (setSource(file)) {
+            selectMovie(match);
+            await confirmMovie();
+        }
+    }
+
     async function loadFilenameSuggestions(file: File): Promise<void> {
         const requestId = cancelLookups();
 
+        lookupRetryAfter.value = 0;
         lookupError.value = '';
         lookupCompleted.value = false;
         results.value = [];
@@ -336,6 +360,12 @@ export function useMovieUploadWizard() {
                 {
                     onHttpException: (exception) => {
                         if (requestId === lookupRequestId) {
+                            if (exception.status === 429) {
+                                lookupRetryAfter.value =
+                                    Number(exception.headers['retry-after']) ||
+                                    60;
+                            }
+
                             lookupError.value = readError(
                                 exception.data,
                                 'Movie lookup failed. Please try again.',
@@ -474,6 +504,7 @@ export function useMovieUploadWizard() {
         const requestId = confirmationRequestId;
         const source = sourceFile.value;
 
+        lookupRetryAfter.value = 0;
         lookupError.value = '';
         previewError.value = '';
         pathPreview.value = null;
@@ -485,6 +516,12 @@ export function useMovieUploadWizard() {
                 {
                     onHttpException: (exception) => {
                         if (requestId === confirmationRequestId) {
+                            if (exception.status === 429) {
+                                lookupRetryAfter.value =
+                                    Number(exception.headers['retry-after']) ||
+                                    60;
+                            }
+
                             lookupError.value = readError(
                                 exception.data,
                                 'Movie confirmation failed. Please try again.',
@@ -639,6 +676,56 @@ export function useMovieUploadWizard() {
 
         currentStep.value = 3;
         statusMessage.value = 'Storage selection reopened.';
+    }
+
+    async function startQueuedMovie(item: QueuedMovie): Promise<void> {
+        confirmedMovie.value = item.movie;
+
+        if (!item.uploadUuid) {
+            sourceFile.value = item.file;
+            pathPreview.value = item.preview;
+            replacementConfirmed.value = item.replacementConfirmed;
+            idempotencyKey.value = item.id;
+            await selectStorageAndStart(item.diskId);
+
+            return;
+        }
+
+        // A retry can reach the front long after an interrupted transfer finished.
+        // Reconcile it before authorizing more bytes or retrying validation.
+        const requestId = ++recoveryRequestId;
+        const { data: session } = await statusRequest.get(
+            UploadController.show.url(item.uploadUuid),
+        );
+
+        if (requestId !== recoveryRequestId) {
+            return;
+        }
+
+        if (['processing', 'completed', 'failed'].includes(session.status)) {
+            openRetainedSession(session);
+
+            if (session.status === 'failed') {
+                await retryProcessing();
+            }
+
+            return;
+        }
+
+        if (!['pending', 'uploading', 'paused'].includes(session.status)) {
+            reservation.value = retainedReservation(session);
+            recoveryError.value = 'This upload can no longer be resumed.';
+
+            return;
+        }
+
+        recoveryFingerprintWindowBytes.value =
+            item.preview.fingerprint_window_bytes;
+        await recoverSession(session, item.file);
+
+        if (reservation.value?.uuid === session.uuid) {
+            return startUpload();
+        }
     }
 
     async function selectStorageAndStart(diskId: string): Promise<void> {
@@ -905,6 +992,11 @@ export function useMovieUploadWizard() {
                     activeReservation.uuid,
                     fingerprint,
                 );
+
+                if (reservation.value?.uuid !== activeReservation.uuid) {
+                    return;
+                }
+
                 reservation.value = normalizeAuthorization(authorization);
                 transferredBytes.value = authorization.confirmed_bytes;
             })().finally(() => {
@@ -921,7 +1013,8 @@ export function useMovieUploadWizard() {
         if (
             !source ||
             !reservation.value ||
-            isUploadBusy.value ||
+            activeTusUpload ||
+            connectionState.value === 'authorizing' ||
             reservation.value.status === 'processing' ||
             reservation.value.status === 'cancelled'
         ) {
@@ -1002,7 +1095,7 @@ export function useMovieUploadWizard() {
                     connectionState.value = 'received';
                     statusMessage.value =
                         'Upload received. Confirming the protected staging state.';
-                    void waitForProcessing();
+                    void pollProcessingStatus(activeReservation.uuid);
                 },
             });
 
@@ -1039,41 +1132,6 @@ export function useMovieUploadWizard() {
         statusMessage.value = `${Math.floor((bytesSent / bytesTotal) * 100)} percent uploaded.`;
     }
 
-    async function waitForProcessing(): Promise<void> {
-        const uuid = reservation.value?.uuid;
-
-        if (!uuid) {
-            return;
-        }
-
-        for (let attempt = 0; attempt < 10; attempt += 1) {
-            try {
-                const response = await statusRequest.get(
-                    UploadController.show.url(uuid),
-                );
-
-                if (reservation.value?.uuid !== uuid) {
-                    return;
-                }
-
-                reservation.value = {
-                    ...reservation.value,
-                    ...response.data,
-                };
-
-                if (response.data.status !== 'uploading') {
-                    applyTerminalOrProcessingState(response.data);
-
-                    return;
-                }
-            } catch {
-                // The transfer is complete; a later detail refresh can reconcile it.
-            }
-
-            await new Promise((resolve) => window.setTimeout(resolve, 500));
-        }
-    }
-
     function applyTerminalOrProcessingState(session: UploadSession): void {
         if (session.status === 'processing') {
             connectionState.value = 'received';
@@ -1088,6 +1146,12 @@ export function useMovieUploadWizard() {
         }
 
         clearProcessingPoll();
+
+        if (session.status === 'paused') {
+            connectionState.value = 'paused';
+
+            return;
+        }
 
         if (session.status === 'completed') {
             connectionState.value = 'received';
@@ -1121,7 +1185,7 @@ export function useMovieUploadWizard() {
 
         if (
             reservation.value?.uuid !== uuid ||
-            reservation.value.status !== 'processing'
+            connectionState.value !== 'received'
         ) {
             return;
         }
@@ -1139,6 +1203,17 @@ export function useMovieUploadWizard() {
                 ...reservation.value,
                 ...response.data,
             };
+
+            // The tus completion hook can lag behind the last successful PATCH.
+            if (['pending', 'uploading'].includes(response.data.status)) {
+                scheduleProcessingPoll(
+                    uuid,
+                    response.data.poll_interval_milliseconds,
+                );
+
+                return;
+            }
+
             applyTerminalOrProcessingState(response.data);
         } catch {
             if (reservation.value?.uuid === uuid) {
@@ -1379,15 +1454,19 @@ export function useMovieUploadWizard() {
     }
 
     onMounted(() => {
-        void loadResumableSessions();
+        if (mode === 'standalone') {
+            void loadResumableSessions();
+            window.addEventListener('beforeunload', interruptTransfer);
+        }
+
         window.addEventListener('offline', handleOffline);
         window.addEventListener('online', handleOnline);
-        window.addEventListener('beforeunload', interruptTransfer);
     });
 
     onBeforeUnmount(() => {
         interruptTransfer();
         activeTusUpload = null;
+        reservation.value = null;
         cancelLookups();
         cancelConfirmation();
         cancelPreview();
@@ -1420,6 +1499,7 @@ export function useMovieUploadWizard() {
         replacementConfirmed,
         reservation,
         lookupError,
+        lookupRetryAfter,
         previewError,
         reservationError,
         recoveryError,
@@ -1443,6 +1523,8 @@ export function useMovieUploadWizard() {
         speedBytesPerSecond,
         etaSeconds,
         selectSource,
+        confirmMatch,
+        startQueuedMovie,
         recoverSession,
         openRetainedSession,
         runSmartSearch,

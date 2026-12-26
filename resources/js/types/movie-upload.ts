@@ -126,6 +126,7 @@ export type UploadSessionStatus =
     | 'processing'
     | 'completed'
     | 'failed'
+    | 'expired'
     | 'cancelled';
 
 export interface UploadProcessingFailure {

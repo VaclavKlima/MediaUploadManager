@@ -12,6 +12,7 @@ import { supportedEpisodeAccept } from '@/composables/useSeriesUploadWizard';
 import type { SeriesSourceIssue } from '@/composables/useSeriesUploadWizard';
 
 defineProps<{
+    inQueue?: boolean;
     totalSelected: number;
     blockingIssues: SeriesSourceIssue[];
     excludedIssues: SeriesSourceIssue[];
@@ -35,7 +36,9 @@ function selectFiles(event: Event): void {
 <template>
     <section class="mx-auto flex w-full max-w-4xl flex-col gap-6">
         <div class="flex flex-col gap-2">
-            <p class="text-xs font-medium text-primary">Step 1 of 6</p>
+            <p class="text-xs font-medium text-primary">
+                Step 1 of {{ inQueue ? 4 : 6 }}
+            </p>
             <h2
                 id="wizard-step-1"
                 tabindex="-1"

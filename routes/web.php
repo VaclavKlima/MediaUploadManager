@@ -25,6 +25,7 @@ use App\Http\Controllers\UploadAuthorizationController;
 use App\Http\Controllers\UploadController;
 use App\Http\Controllers\UploadPauseController;
 use App\Models\User;
+use App\Support\Media\UploadConfiguration;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -160,6 +161,9 @@ Route::middleware('auth')->group(function () {
         ->name('movies.path_preview');
     Route::post('movies/{mediaItem}/uploads', [MovieUploadController::class, 'store'])
         ->name('movies.uploads.store');
+    Route::get('uploads/queue', fn (UploadConfiguration $configuration): Response => Inertia::render('UploadQueue', [
+        'fingerprintWindowBytes' => $configuration->fingerprintWindowBytes,
+    ]))->name('uploads.queue');
     Route::get('uploads/resumable', [UploadController::class, 'index'])
         ->name('uploads.resumable');
     Route::get('uploads/{upload}', [UploadController::class, 'show'])

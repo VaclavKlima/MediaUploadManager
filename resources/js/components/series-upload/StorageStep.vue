@@ -16,6 +16,7 @@ import type {
 } from '@/types/series';
 
 const props = defineProps<{
+    inQueue?: boolean;
     series: ConfirmedSeries;
     preview: SeriesBatchPreview | null;
     selectedDiskId: string;
@@ -54,14 +55,18 @@ function diskActionLabel(disk: SeriesPreviewDisk): string {
         return `${disk.label}, assigned storage for this Show`;
     }
 
-    return `Choose ${disk.label} and prepare the batch`;
+    return props.inQueue
+        ? `Choose ${disk.label}`
+        : `Choose ${disk.label} and prepare the batch`;
 }
 </script>
 
 <template>
     <section class="mx-auto flex w-full max-w-6xl flex-col gap-6 py-2">
         <div class="flex flex-col gap-2">
-            <p class="text-xs font-medium text-primary">Step 4 of 6</p>
+            <p class="text-xs font-medium text-primary">
+                Step 4 of {{ inQueue ? 4 : 6 }}
+            </p>
             <h2
                 id="wizard-step-4"
                 tabindex="-1"
@@ -70,7 +75,16 @@ function diskActionLabel(disk: SeriesPreviewDisk): string {
                 Choose storage
             </h2>
             <p class="max-w-3xl text-sm leading-6 text-muted-foreground">
-                <template v-if="series.home_disk_id">
+                <template v-if="inQueue">
+                    {{
+                        series.home_disk_id
+                            ? 'This Show stays on its assigned disk.'
+                            : 'Choose an eligible disk for the entire Show.'
+                    }}
+                    Capacity is reserved when the batch reaches the front of the
+                    queue.
+                </template>
+                <template v-else-if="series.home_disk_id">
                     This Show stays on its permanently assigned storage disk.
                     Preparation starts automatically when that disk is ready.
                 </template>
@@ -162,6 +176,9 @@ function diskActionLabel(disk: SeriesPreviewDisk): string {
                             series.home_disk_id !== null
                         "
                         :aria-label="diskActionLabel(disk)"
+                        :aria-pressed="
+                            inQueue ? selectedDiskId === disk.id : undefined
+                        "
                         @click="$emit('choose', disk.id)"
                     >
                         <span

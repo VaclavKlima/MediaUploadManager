@@ -19,6 +19,7 @@ import { operations } from '@/routes';
 import { index as scanIndex } from '@/routes/library_scans';
 import { index as moviesIndex, upload as movieUpload } from '@/routes/movies';
 import { index as seriesIndex, upload as seriesUpload } from '@/routes/series';
+import { queue as uploadQueue } from '@/routes/uploads';
 import type { NavGroup } from '@/types';
 
 const page = usePage();
@@ -52,6 +53,10 @@ const navigationGroups = computed<NavGroup[]>(() => [
         title: 'Add media',
         icon: Upload,
         items: [
+            {
+                title: 'Upload queue',
+                href: uploadQueue(),
+            },
             {
                 title: 'Upload movie',
                 href: movieUpload(),

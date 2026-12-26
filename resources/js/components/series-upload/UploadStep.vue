@@ -7,8 +7,7 @@ import {
     RotateCcw,
     SkipForward,
 } from '@lucide/vue';
-import { computed } from 'vue';
-import { ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,10 +19,12 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import type { SeriesQueueItem } from '@/composables/useSeriesUploadWizard';
+import { connectionLabels } from '@/lib/uploadPresentation';
 import type { SeriesBatch } from '@/types/series';
 import type { UploadConnectionState } from '@/types/upload-transport';
 
 const props = defineProps<{
+    inQueue?: boolean;
     batch: SeriesBatch;
     items: SeriesQueueItem[];
     activeItem: SeriesQueueItem | null;
@@ -43,6 +44,13 @@ const emit = defineEmits<{
     skip: [];
 }>();
 const skipDialogOpen = ref(false);
+const expanded = ref(false);
+watch(
+    () => props.activeItem?.batchItem.upload_uuid,
+    () => {
+        skipDialogOpen.value = false;
+    },
+);
 
 const overallPercentage = computed(() =>
     props.items.length > 0
@@ -128,7 +136,7 @@ function statusLabel(item: SeriesQueueItem): string {
 
 <template>
     <section class="mx-auto flex w-full max-w-5xl flex-col gap-6 py-2">
-        <div class="flex flex-col gap-2">
+        <div v-if="!inQueue" class="flex flex-col gap-2">
             <p class="text-xs font-medium text-primary">Step 5 of 6</p>
             <h2
                 id="wizard-step-5"
@@ -143,7 +151,7 @@ function statusLabel(item: SeriesQueueItem): string {
             </p>
         </div>
 
-        <div class="rounded-2xl border bg-card p-5 shadow-sm">
+        <div v-if="!inQueue" class="rounded-2xl border bg-card p-5 shadow-sm">
             <div class="flex items-center justify-between gap-4">
                 <div>
                     <p class="text-sm font-medium">Overall batch progress</p>
@@ -179,8 +187,21 @@ function statusLabel(item: SeriesQueueItem): string {
         <div v-if="activeItem" class="rounded-2xl border p-5">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="min-w-0">
-                    <p class="text-xs text-muted-foreground">Current episode</p>
+                    <p
+                        v-if="inQueue"
+                        class="mb-1 text-xs text-muted-foreground"
+                    >
+                        {{ batch.home_disk.label || batch.home_disk.id }} ·
+                        Episode {{ activeItem.batchItem.position }} of
+                        {{ items.length }}
+                    </p>
+                    <p v-else class="text-xs text-muted-foreground">
+                        Current episode
+                    </p>
                     <h3 class="truncate text-lg font-semibold">
+                        <template v-if="inQueue"
+                            >{{ batch.series.name }} ·
+                        </template>
                         {{ activeItem.batchItem.episode.identity }} ·
                         {{ activeItem.batchItem.episode.title }}
                     </h3>
@@ -191,7 +212,11 @@ function statusLabel(item: SeriesQueueItem): string {
                         }}
                     </p>
                 </div>
-                <Badge>{{ statusLabel(activeItem) }}</Badge>
+                <Badge>{{
+                    inQueue
+                        ? connectionLabels[connectionState]
+                        : statusLabel(activeItem)
+                }}</Badge>
             </div>
             <div
                 class="mt-4 h-2 overflow-hidden rounded-full bg-muted"
@@ -249,7 +274,11 @@ function statusLabel(item: SeriesQueueItem): string {
 
             <div class="mt-5 flex flex-wrap gap-2">
                 <Button
-                    v-if="resolvedCount === items.length && errorMessage"
+                    v-if="
+                        ['completed', 'cancelled'].includes(
+                            activeItem.status,
+                        ) && errorMessage
+                    "
                     type="button"
                     @click="$emit('retryReconciliation')"
                 >
@@ -266,7 +295,8 @@ function statusLabel(item: SeriesQueueItem): string {
                     variant="outline"
                     @click="$emit('pause')"
                 >
-                    <CirclePause class="size-4" /> Pause
+                    <CirclePause class="size-4" />
+                    {{ inQueue ? 'Pause queue' : 'Pause' }}
                 </Button>
                 <Button
                     v-if="
@@ -284,7 +314,9 @@ function statusLabel(item: SeriesQueueItem): string {
                     <RotateCcw class="size-4" />
                     {{
                         activeItem.status === 'paused'
-                            ? 'Resume batch'
+                            ? inQueue
+                                ? 'Resume queue'
+                                : 'Resume batch'
                             : 'Retry transfer'
                     }}
                 </Button>
@@ -310,7 +342,19 @@ function statusLabel(item: SeriesQueueItem): string {
             </div>
         </div>
 
+        <Button
+            v-if="inQueue"
+            size="sm"
+            variant="ghost"
+            class="self-start"
+            :aria-expanded="expanded"
+            @click="expanded = !expanded"
+        >
+            {{ expanded ? 'Hide episodes' : 'View episodes' }} ·
+            {{ resolvedCount }} of {{ items.length }} resolved
+        </Button>
         <ol
+            v-if="!inQueue || expanded"
             class="divide-y overflow-hidden rounded-2xl border"
             aria-label="Episode upload queue"
         >

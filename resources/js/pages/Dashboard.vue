@@ -12,6 +12,7 @@ import {
     FileVideo2,
     Film,
     HardDrive,
+    ListVideo,
     LoaderCircle,
     RotateCcw,
     ServerCog,
@@ -35,6 +36,7 @@ import { useUploadResultNotifications } from '@/composables/useUploadResultNotif
 import { dashboard, operations } from '@/routes';
 import { upload as movieUpload } from '@/routes/movies';
 import { upload as seriesUpload } from '@/routes/series';
+import { queue as uploadQueue } from '@/routes/uploads';
 import type { DiskOverview, UploadOverview } from '@/types/dashboard';
 
 const props = defineProps<{
@@ -167,23 +169,27 @@ defineOptions({
                     </span>
                     <div class="flex flex-col gap-2">
                         <p class="text-sm font-medium text-primary">
-                            Movie library
+                            Add media
                         </p>
                         <h1
                             class="text-3xl font-semibold tracking-tight md:text-4xl"
                         >
-                            Add a movie safely
+                            Upload Movies and Shows
                         </h1>
                         <p
                             class="max-w-xl text-sm leading-6 text-muted-foreground md:text-base"
                         >
-                            Choose the source, confirm the movie, and check its
-                            exact Jellyfin destination in a focused five-step
-                            wizard.
+                            Queue several titles to upload one at a time, or
+                            open a single upload to start or resume it.
                         </p>
                     </div>
                     <div class="flex flex-wrap gap-3">
                         <Button size="lg" as-child>
+                            <Link :href="uploadQueue()">
+                                <ListVideo class="size-4" /> Upload queue
+                            </Link>
+                        </Button>
+                        <Button size="lg" variant="outline" as-child>
                             <Link :href="movieUpload()">
                                 Upload movie
                                 <ArrowRight class="size-4" />

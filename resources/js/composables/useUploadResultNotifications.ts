@@ -37,13 +37,17 @@ function writePreference(
 }
 
 export function useUploadResultNotifications(
-    scope: 'movie' | 'series' = 'movie',
+    scope: 'movie' | 'series' | 'queue' = 'movie',
 ) {
     const scopedPreferenceKey =
         scope === 'movie'
             ? preferenceKey
-            : 'series-upload-completion-notifications';
-    const subject = scope === 'series' ? 'Show batch' : 'Movie upload';
+            : `${scope}-upload-completion-notifications`;
+    const subject = {
+        movie: 'Movie upload',
+        series: 'Show batch',
+        queue: 'Upload queue',
+    }[scope];
     const state = ref<UploadResultNotificationState>('off');
     const requestError = ref('');
 
@@ -212,10 +216,10 @@ export function useUploadResultNotifications(
             options.result === 'completed'
                 ? scope === 'movie'
                     ? 'Movie upload complete'
-                    : 'Show batch complete'
+                    : `${subject} complete`
                 : scope === 'movie'
                   ? 'Movie upload needs attention'
-                  : 'Show batch needs attention',
+                  : `${subject} needs attention`,
             options.body,
             options.onClick,
         );
